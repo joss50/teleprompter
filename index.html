@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Prompter">
+<meta name="theme-color" content="#0c0b09">
+<title>Teleprompter</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+</head>
+<body>
+
+<!-- ===== Bibliothek ===== -->
+<section id="library" class="view">
+  <header class="bar">
+    <h1>Teleprompter</h1>
+    <div class="head-btns">
+      <button id="syncBtn" class="sync-btn" data-state="off">Sync einrichten</button>
+      <button id="remoteInfoBtn" class="ghost hidden" title="iPhone als Fernbedienung">📱 Fernbedienung</button>
+    </div>
+  </header>
+  <button id="newScriptBtn" class="primary wide">+ Neues Skript</button>
+  <ul id="scriptList" class="script-list"></ul>
+  <p id="emptyHint" class="muted center hidden">Noch keine Skripte. Leg oben das erste an.</p>
+</section>
+
+<!-- ===== Editor ===== -->
+<section id="editor" class="view hidden">
+  <header class="bar">
+    <button id="backBtn" class="ghost">‹ Skripte</button>
+    <button id="deleteBtn" class="ghost danger">Löschen</button>
+  </header>
+  <input id="titleInput" class="title-input" placeholder="Titel" maxlength="120">
+  <textarea id="textInput" placeholder="Text hier einfügen oder schreiben …&#10;&#10;Tipp: Leerzeilen werden im Prompter zu Absätzen. [Text in eckigen Klammern] erscheint als Regie-Hinweis."></textarea>
+  <div class="editor-foot">
+    <span id="stats" class="muted"></span>
+    <button id="startBtn" class="primary">▶ Prompter starten</button>
+  </div>
+</section>
+
+<!-- ===== Prompter ===== -->
+<section id="prompter" class="view hidden">
+  <video id="camBg" class="cam-bg hidden" playsinline muted autoplay></video>
+  <div id="stage" class="stage">
+    <div id="scroller" class="scroller"></div>
+  </div>
+  <div id="marker" class="marker"><span>▶</span></div>
+  <div id="progress" class="progress"><div></div></div>
+
+  <video id="camPip" class="cam-pip hidden" playsinline muted autoplay></video>
+  <div id="recBadge" class="rec-badge hidden">● REC <span id="recTime">0:00</span></div>
+  <div id="voiceBadge" class="voice-badge hidden">🎙 hört zu</div>
+  <div id="countdown" class="countdown hidden"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <div id="controls" class="controls">
+    <div class="row">
+      <button id="closeBtn" class="ghost" title="Schließen (Esc)">✕</button>
+      <button id="restartBtn" class="ghost" title="Zum Anfang (Home)">⏮</button>
+      <button id="playBtn" class="primary play" title="Start/Pause (Leertaste)">▶</button>
+      <span id="timeInfo" class="muted time"></span>
+    </div>
+    <div class="row sliders">
+      <label>Tempo <input id="speedRange" type="range" min="10" max="400" step="5"><b id="speedVal"></b></label>
+      <label>Schrift <input id="fontRange" type="range" min="24" max="140" step="2"><b id="fontVal"></b></label>
+      <label>Breite <input id="widthRange" type="range" min="40" max="100" step="2"><b id="widthVal"></b></label>
+      <label title="Höhe der Leselinie – nach oben = näher an der Kamera">Linie <input id="markerRange" type="range" min="4" max="50" step="1"><b id="markerVal"></b></label>
+    </div>
+    <div class="row toggles">
+      <button id="mirrorHBtn" class="toggle" title="Horizontal spiegeln (für Teleprompter-Glas)">⇋ Spiegeln</button>
+      <button id="mirrorVBtn" class="toggle" title="Vertikal spiegeln">⇵ Kopfüber</button>
+      <button id="voiceBtn" class="toggle" title="Text folgt deiner Stimme">🎙 Sprache</button>
+      <button id="camBtn" class="toggle" title="Kamera-Vorschau">📷 Kamera</button>
+      <button id="camModeBtn" class="toggle hidden" title="Kamera klein oder als Hintergrund">▣ Hintergrund</button>
+      <button id="recBtn" class="toggle rec" title="Aufnahme starten/stoppen (schaltet die Kamera bei Bedarf ein)">● Aufnehmen</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Fernbedienungs-Info (nur Mac-App) ===== -->
+<dialog id="remoteDialog">
+  <h2>iPhone als Fernbedienung</h2>
+  <p>iPhone im selben WLAN: QR-Code mit der Kamera scannen.</p>
+  <img id="remoteQr" alt="QR-Code">
+  <p class="muted small">oder im iPhone-Browser öffnen:<br><code id="remoteUrl"></code><br>PIN: <b id="remotePin"></b></p>
+  <p id="remoteClients" class="muted small"></p>
+  <button class="primary" onclick="this.closest('dialog').close()">Fertig</button>
+</dialog>
+
+<!-- ===== Sync ===== -->
+<dialog id="syncDialog">
+  <h2>Skripte abgleichen</h2>
+  <div id="syncSetup">
+    <p class="small">Gleicht deine Skripte über ein privates GitHub-Repository zwischen Mac und iPhone ab. Sync-Code eingeben:</p>
+    <textarea id="syncCode" class="sync-code" rows="3" placeholder="benutzername/teleprompter-data:github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+  </div>
+  <p id="syncStatusLine" class="small muted"></p>
+  <p id="syncMessage" class="small hidden"></p>
+  <div class="dialog-btns">
+    <button id="syncConnectBtn" class="primary">Verbinden</button>
+    <button id="syncNowBtn" class="primary">Jetzt abgleichen</button>
+    <button id="syncCopyBtn">Code kopieren</button>
+    <button id="syncDisconnectBtn" class="danger">Trennen</button>
+    <button onclick="this.closest('dialog').close()">Schließen</button>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
