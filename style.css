@@ -155,3 +155,8 @@ dialog code { color: var(--accent-hover); word-break: break-all; }
 .sync-code { width: 100%; min-height: 70px; font-family: ui-monospace, Menlo, monospace; font-size: .8rem; }
 .dialog-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
 .is-error { color: var(--danger) !important; }
+
+/* ---- Kamera-/Mikrofon-Auswahl ---- */
+.dev-select { font: inherit; font-size: .8rem; max-width: 200px; padding: 7px 8px; border-radius: 10px;
+  color: var(--text); background: rgba(23,20,15,.85); border: 1px solid var(--border); }
+.dev-select:disabled { opacity: .5; }

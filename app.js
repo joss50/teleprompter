@@ -274,6 +274,7 @@ stage.addEventListener("wheel", (e) => { e.preventDefault(); jump(e.deltaY); }, 
 
 addEventListener("keydown", (e) => {
   if ($("prompter").classList.contains("hidden") || e.metaKey || e.ctrlKey) return;
+  if (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range")) return;
   const k = e.key;
   const map = {
     " ": () => togglePlay(), ArrowUp: () => changeSpeed(10), ArrowDown: () => changeSpeed(-10),
@@ -412,15 +413,48 @@ const Camera = {
   stream: null, recorder: null, chunks: [], startedAt: 0, timer: 0, mime: "",
   async on() {
     if (!navigator.mediaDevices?.getUserMedia) { toast("Kamera ist hier nicht verfügbar.", false, 3000); return; }
+    const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    const want = (camId, micId) => ({
+      video: camId ? { deviceId: { exact: camId }, ...size } : { facingMode: "user", ...size },
+      audio: micId ? { deviceId: { exact: micId } } : true,
+    });
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true,
-      });
+      try { this.stream = await navigator.mediaDevices.getUserMedia(want(settings.camId, settings.micId)); }
+      catch (e) {
+        // Gespeichertes Gerät nicht angeschlossen → Standardgeräte
+        if (!settings.camId && !settings.micId) throw e;
+        this.stream = await navigator.mediaDevices.getUserMedia(want(null, null));
+        toast("Gewählte Kamera/Mikrofon nicht gefunden – nutze Standard.", false, 3000);
+      }
     } catch (err) { toast("Kein Kamerazugriff: " + err.message, false, 4000); return; }
     this.attach();
     $("camBtn").classList.add("on");
     $("camModeBtn").classList.remove("hidden");
+    await this.listDevices();
     return true;
+  },
+  // Gerätenamen gibt es erst nach der Erlaubnis – deshalb nach dem Einschalten füllen.
+  async listDevices() {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const curCam = this.stream?.getVideoTracks()[0]?.getSettings().deviceId;
+    const curMic = this.stream?.getAudioTracks()[0]?.getSettings().deviceId;
+    const fill = (sel, kind, cur, icon, fallback) => {
+      const list = devs.filter((d) => d.kind === kind);
+      sel.innerHTML = list.map((d, i) => `<option value="${esc(d.deviceId)}">${icon} ${esc(d.label || fallback + " " + (i + 1))}</option>`).join("");
+      if (cur) sel.value = cur;
+      sel.classList.toggle("hidden", !this.stream || list.length === 0);
+    };
+    fill($("camSelect"), "videoinput", curCam, "🎥", "Kamera");
+    fill($("micSelect"), "audioinput", curMic, "🎤", "Mikrofon");
+  },
+  async switchTo(kind, id) {
+    if (this.recorder && this.recorder.state === "recording") return;
+    if (kind === "cam") settings.camId = id; else settings.micId = id;
+    saveSettings();
+    if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    await this.on();
   },
   attach() {
     const pip = settings.camMode === "pip";
@@ -436,6 +470,8 @@ const Camera = {
     for (const id of ["camPip", "camBg"]) { $(id).srcObject = null; $(id).classList.add("hidden"); }
     $("camBtn").classList.remove("on");
     $("camModeBtn").classList.add("hidden");
+    $("camSelect").classList.add("hidden");
+    $("micSelect").classList.add("hidden");
   },
   async record() {
     if (this.recorder && this.recorder.state === "recording") { this.recorder.stop(); return; }
@@ -450,6 +486,7 @@ const Camera = {
     this.recorder.start(1000);
     this.startedAt = Date.now();
     $("recBtn").classList.add("on"); $("recBtn").textContent = "■ Stopp";
+    $("camSelect").disabled = $("micSelect").disabled = true; // während der Aufnahme nicht umschalten
     $("recBadge").classList.remove("hidden");
     this.timer = setInterval(() => { $("recTime").textContent = fmtDur((Date.now() - this.startedAt) / 1000); }, 500);
     Remote.sendState();
@@ -457,6 +494,7 @@ const Camera = {
   finish() {
     clearInterval(this.timer);
     $("recBtn").classList.remove("on"); $("recBtn").textContent = "● Aufnehmen";
+    $("camSelect").disabled = $("micSelect").disabled = false;
     $("recBadge").classList.add("hidden");
     const type = this.recorder.mimeType || this.mime || "video/webm";
     const ext = type.includes("mp4") ? "mp4" : "webm";
@@ -483,6 +521,9 @@ const Camera = {
 $("camBtn").onclick = () => (Camera.stream ? Camera.off() : Camera.on());
 $("camModeBtn").onclick = () => { settings.camMode = settings.camMode === "pip" ? "bg" : "pip"; saveSettings(); applySettings(); Camera.attach(); };
 $("recBtn").onclick = () => Camera.record();
+$("camSelect").onchange = (e) => Camera.switchTo("cam", e.target.value);
+$("micSelect").onchange = (e) => Camera.switchTo("mic", e.target.value);
+navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (Camera.stream) Camera.listDevices(); });
 
 /* ---------------- Fernbedienung (nur Mac-App, Relais über lokalen Server) ---------------- */
 
